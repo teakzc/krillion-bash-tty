@@ -1,3 +1,3 @@
 #! /usr/bin/env bash
 
-echo "hello krill world"
+echo Welcome to krillion-tty!
