@@ -3,7 +3,6 @@
 echo Welcome to krillion-tty!
 
 response=$(curl -fsS "https://krillion.io/api/today")
-process=$(jq '.prompts' $response)
+mapfile -t prompts < <(jq -r '.prompts[].text' <<< $response)
 
-echo $response
-echo $process
+echo ${prompts[0]}
