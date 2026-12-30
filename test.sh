@@ -1,9 +1,62 @@
 #! /usr/bin/env bash
 
+tier_style() {
+    case $1 in
+        plankton)  color="#8fa3c4" label="🫧 PLANKTON" ;;
+        tooclever) color="#ff9f43" label="🪝 TOO CLEVER" ;;
+        schooler)  color="#4de3ff" label="🐟 SCHOOLER" ;;
+        rare)      color="#ff5252" label="🦑 RARE" ;;
+        deepcut)   color="#9d7bff" label="🦈 DEEP CUT" ;;
+        krillion)  color="#ffd166" label="🌟 ONE IN A KRILLION" ;;
+        *)         color="#e8f1ff" label="$1" ;;
+    esac
+}
+
+display_result() {
+    local -x CLICOLOR_FORCE=1
+
+    tier_style $tier
+
+    gum join \
+    "$(gum style --margin "0 0 0 2" --padding "0 3" --border rounded \
+        --border-foreground "$color" --foreground "$color" --bold "${tier^^}")" \
+    "$(gum style --padding "0 3" --border rounded \
+        --border-foreground 220 --foreground 220 "+$score PTS")" \
+    "$(gum style --padding "0 3" --border rounded \
+        --border-foreground 240 --foreground 240 "$((points * 10)) DEPTH")"
+}
+
+ask_question() {
+    local answer=$(gum input --value "$correction" --placeholder "Enter your answer")
+
+    local body=$(
+        jq -n \
+        --arg date "$date" \
+        --arg revision "$revision" \
+        --arg promptId "${ids[$i]}" \
+        --arg answer "$answer" \
+        --arg playerId "$playerId" \
+        --arg runId "$runId" \
+        '{$date, $revision, $promptId, $answer, previewCorrection: true, $playerId, $runId}'
+    )
+
+    response=$(
+        curl -fsS \
+        -H "Content-Type: application/json" \
+        -d "$body" \
+        "https://krillion.io/api/submit"
+    ) || return 1 # return no if this doesnt work
+
+    correction=$(jq -r '.correction // empty' <<< "$response")
+
+    jq -e '.accepted' <<< "$response" >/dev/null
+}
+
 gum style \
 	--foreground 212 --border-foreground 212 --border double \
 	--align center --width 50 --margin "1 2" --padding "1 4" \
-	'Welcome to krillion.io tty!'
+	'krillion.io-tty' \
+    'the daily dive'
 
 cache="today.json"
 
@@ -27,39 +80,24 @@ runId=$(cat /proc/sys/kernel/random/uuid)
 points=0
 
 for i in "${!prompts[@]}"; do
-
-    # add live timer for 30 sec later
-
     gum style \
         "${prompts[$i]}"
 
-    answer=$(gum input --placeholder "Enter your answer")
+    while true; do
+        if ask_question; then
+            tier=$(jq -r '.tier' <<< $response)
+            score=$(jq -r '.score' <<< $response)
 
-    body=$(
-        jq -n \
-        --arg date "$date" \
-        --arg revision "$revision" \
-        --arg promptId "${ids[$i]}" \
-        --arg answer "$answer" \
-        --arg playerId "$playerId" \
-        --arg runId "$runId" \
-        '{$date, $revision, $promptId, $answer, previewCorrection: true, $playerId, $runId}'
-    )
+            points=$((points + $score))
 
-    response=$(
-        curl -fsS \
-        -H "Content-Type: application/json" \
-        -d "$body" \
-        "https://krillion.io/api/submit"
-    )
-
-    accepted=$(jq -r '.accepted' <<< $response)
-
-    if $accepted;
-        tier=$(jq -r '.tier' <<< $response)
-        score=$(jq -r '.score' <<< $response)
-
-        gum style \
-        "$tier +$score PTS"
-    fi
+            display_result
+            break
+        fi
+    done
 done
+
+gum style --margin "0 0 0 2" --padding "0 3" \
+    --foreground 212 --border-foreground 212 --border double \
+	--align center --width 50 --margin "1 2" --padding "1 4" \
+    "Final Score:" \
+    "$points"
