@@ -54,3 +54,5 @@ I can use curl to get the API.
 To update on this, I used jq to parse it and turn into array.
 
 I also want it to look nice so I will use gum.
+
+# I forgot to update this, so i will delete this, just leaving this here
