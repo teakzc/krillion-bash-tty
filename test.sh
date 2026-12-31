@@ -12,6 +12,14 @@ tier_style() {
     esac
 }
 
+display_timeout() {
+    gum join \
+        "$(gum style --margin "0 0 0 2" --padding "0 3" --border rounded \
+            --border-foreground 196 --foreground 196 --bold "TIME'S UP")" \
+        "$(gum style --padding "0 3" --border rounded \
+            --border-foreground 240 --foreground 240 "+0 PTS")"
+}
+
 display_result() {
     local -x CLICOLOR_FORCE=1
 
@@ -27,7 +35,19 @@ display_result() {
 }
 
 ask_question() {
-    local answer=$(gum input --value "$correction" --placeholder "Enter your answer")
+    local enough_time=$((timeleft - SECONDS))
+
+    if ((enough_time <= 0)); then
+        return 3
+    fi
+
+    local answer
+    answer=$(gum input --timeout "${enough_time}s" --header "${enough_time}s left" \
+        --value "$correction" --placeholder "Enter your answer")
+
+    if (( $? == 124 )); then
+        return 3
+    fi
 
     local body=$(
         jq -n \
@@ -83,14 +103,23 @@ for i in "${!prompts[@]}"; do
     gum style \
         "${prompts[$i]}"
 
+    correction=""
+    timeleft=$((SECONDS + 25))
+
     while true; do
-        if ask_question; then
+        ask_question
+        status=$?
+
+        if ((status == 0)); then
             tier=$(jq -r '.tier' <<< $response)
             score=$(jq -r '.score' <<< $response)
-
             points=$((points + $score))
 
             display_result
+
+            break
+        elif ((status == 3)); then
+            display_timeout
             break
         fi
     done
